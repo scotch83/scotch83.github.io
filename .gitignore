@@ -2,3 +2,5 @@ _site
 .DS_Store
 .bundle
 node_modules
+_config_preview.yml
+_site-preview
