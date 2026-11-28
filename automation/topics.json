@@ -171,5 +171,11 @@
       "tags": ["authentication", "authorization", "jwt", "third-party-identity-provider"]
     }
   ],
-  "published": []
+  "published": [
+    {
+      "id": "postgres-index-planner-pitfalls",
+      "slug": "postgres-index-planner-pitfalls",
+      "date": "2026-11-28"
+    }
+  ]
 }
