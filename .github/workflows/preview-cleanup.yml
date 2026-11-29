@@ -51,7 +51,10 @@ jobs:
           if [ "${{ github.event_name }}" = "schedule" ]; then
             apply=true
           elif [ "${{ github.event_name }}" = "pull_request" ]; then
+            # Self-test: dry run, but with a zero-day threshold so the selection and the
+            # deployment ids are exercised rather than trivially reporting "nothing to do".
             apply=false
+            days=0
           else
             apply="${{ inputs.apply }}"
           fi
