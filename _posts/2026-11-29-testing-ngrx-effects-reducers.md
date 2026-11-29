@@ -72,8 +72,8 @@ An effect's real input is a stream of actions and its real output is a stream of
 ```ts
 import { TestBed } from '@angular/core/testing';
 import { Observable, of } from 'rxjs';
-import { Action } from '@ngrx/store';
-import { ActionsSubject, provideMockActions } from '@ngrx/effects';
+import { Action, ActionsSubject } from '@ngrx/store';
+import { provideMockActions } from '@ngrx/effects/testing';
 import { ItemsEffects } from './items.effects';
 import { ItemsApi } from './items.api';
 import { addItem, completeItem } from './items.reducer';
