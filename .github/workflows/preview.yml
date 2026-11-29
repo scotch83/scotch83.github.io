@@ -1,7 +1,12 @@
 name: Preview deploy
 
-# Every pull request builds the site and puts it somewhere you can actually click, without
+# A pull request builds the site and puts it somewhere you can actually click, without
 # publishing the draft to the open internet.
+#
+# **It is opt-in.** Nothing happens until the pull request carries the `deploy-preview` label;
+# adding the label starts a build, and further pushes keep it up to date. Remove it and the
+# next push stops triggering builds. That keeps Cloudflare's build minutes for the previews
+# you actually want to read.
 #
 # Two channels, because they answer different worries:
 #
@@ -30,8 +35,11 @@ name: Preview deploy
 # Until step 3 the workflow still builds and uploads the artifact; it just skips the deploy.
 
 on:
+  # `labeled` is what makes this opt-in: the preview job is skipped entirely unless the
+  # pull request carries the deploy-preview label, so no build or deploy cost is spent on
+  # PRs you do not want to look at.
   pull_request:
-    types: [opened, synchronize, reopened]
+    types: [labeled, synchronize, reopened]
   # Manual runs need a pull request number: everything below is derived from one, and a run
   # without it would publish a branch called "pr-".
   workflow_dispatch:
@@ -57,6 +65,11 @@ env:
 
 jobs:
   preview:
+    # Opt-in by label. Adding `deploy-preview` starts it; a push while labelled rebuilds it;
+    # an unlabelled pull request never builds anything.
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      contains(github.event.pull_request.labels.*.name, 'deploy-preview')
     runs-on: ubuntu-latest
     env:
       PR_NUMBER: ${{ inputs.pr || github.event.pull_request.number }}
