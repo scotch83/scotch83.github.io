@@ -7,7 +7,12 @@
     "verify:code": "node verify-code.mjs"
   },
   "devDependencies": {
+    "@angular/common": "^19.2.25",
     "@angular/core": "^19.2.0",
+    "@ngrx/effects": "^19.2.1",
+    "@ngrx/store": "^19.2.1",
+    "@types/jasmine": "^5.1.15",
+    "@types/jest": "^29.5.14",
     "rxjs": "^7.8.1",
     "tslib": "^2.6.2",
     "typescript": "^5.6.0"
