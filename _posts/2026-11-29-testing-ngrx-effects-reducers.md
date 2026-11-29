@@ -58,12 +58,17 @@ describe('itemsReducer', () => {
     ];
     const next = itemsReducer(before, completeItem({ id: 2 }));
     expect(next[1].done).toBeTrue();
+    // The completed item must be a new object: a reducer that flips `done` in place
+    // passes every value assertion and still breaks change detection.
+    expect(next[1]).not.toBe(before[1]);
+    // The untouched item must be the very same object: this is what a memoised
+    // selector compares, so copying it needlessly re-renders a row that never changed.
     expect(next[0]).toBe(before[0]);
   });
 });
 ```
 
-That last assertion is the one I care about most. Testing through the store compares the whole state object and tells me something changed; calling the reducer lets me assert **referential identity**, which is what `OnPush` components and memoised selectors actually depend on. An accidental mutation, or a `map` that rebuilds every element, shows up immediately.
+Those last two assertions are the ones I care about most. Testing through the store compares the whole state object and tells me only that something changed; calling the reducer lets me assert **referential identity**, which is what `OnPush` components and memoised selectors actually depend on. The `not.toBe` catches a reducer that mutates the item it was given; the `toBe` catches an over-eager `map` that rebuilds every element. Either mistake passes a value-only assertion, so a spec written the usual way reports nothing and the regression lands in production.
 
 ## Test effects as isolated streams
 
