@@ -48,20 +48,27 @@ jobs:
       - name: Work out what to do
         id: mode
         run: |
-          if [ "${{ github.event_name }}" = "schedule" ]; then
-            apply=true
-          elif [ "${{ github.event_name }}" = "pull_request" ]; then
-            # Self-test: dry run, but with a zero-day threshold so the selection and the
-            # deployment ids are exercised rather than trivially reporting "nothing to do".
-            apply=false
-            days=0
-          else
-            apply="${{ inputs.apply }}"
-          fi
-          days="${{ inputs.days }}"
-          echo "apply=${apply:-false}" >> "$GITHUB_OUTPUT"
-          echo "days=${days:-14}" >> "$GITHUB_OUTPUT"
-          echo "Applying: ${apply:-false}, older than ${days:-14} days"
+          # Defaults first, then let the trigger override them. (An assignment after the
+          # conditional silently clobbered the self-test value the first time round.)
+          apply=false
+          days=14
+          case "${{ github.event_name }}" in
+            schedule)
+              apply=true
+              ;;
+            workflow_dispatch)
+              apply="${{ inputs.apply }}"
+              days="${{ inputs.days }}"
+              ;;
+            pull_request)
+              # Self-test: dry run with a zero-day threshold so the selection and the
+              # deployment ids are exercised instead of reporting "nothing to do".
+              days=0
+              ;;
+          esac
+          echo "apply=${apply}" >> "$GITHUB_OUTPUT"
+          echo "days=${days}" >> "$GITHUB_OUTPUT"
+          echo "mode: apply=${apply} days=${days}"
 
       - name: List preview deployments
         run: |
