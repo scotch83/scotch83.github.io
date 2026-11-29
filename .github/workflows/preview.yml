@@ -19,6 +19,13 @@ name: Preview deploy
 #      Access on the free Zero Trust plan (up to 50 users) can require a login before anyone
 #      sees a preview deployment.
 #
+#   3. Telegram (only after a deploy). The last step posts the address to an n8n webhook, which
+#      sends the message. It runs here rather than in the publisher because the publisher fires
+#      "post ready" before anything is built: with previews opt-in, most of those runs never
+#      produce a deployment, so any URL in that message would be a guess. `N8N_PREVIEW_WEBHOOK`
+#      holds the full address of `artisan-publisher · preview-ready`; without it the step is a
+#      no-op, and a webhook that cannot be reached is a warning, never a failed deploy.
+#
 # What is *not* private: this repository is public, so the pull request already shows the post
 # markdown and the cover. A preview URL keeps the rendered page away from strangers and search
 # engines; it cannot hide content that is already in the diff.
@@ -218,6 +225,36 @@ jobs:
             gh api -X POST "repos/${GITHUB_REPOSITORY}/issues/${PR_NUMBER}/comments" \
               -F body=@/tmp/preview.md >/dev/null
             echo "Posted preview comment"
+          fi
+
+      - name: Announce the preview on Telegram
+        # The publisher sends "post ready" before anything is built, so it cannot know whether a
+        # preview exists - and with previews opt-in, usually it does not. This runs only after a
+        # real deploy, which is the first moment the address is true rather than a guess.
+        if: success() && steps.deploy.outputs.deployed == 'true'
+        env:
+          HOOK: ${{ secrets.N8N_PREVIEW_WEBHOOK }}
+          PREVIEW_URL: ${{ steps.address.outputs.url }}
+          PROTECTED: ${{ steps.access.outputs.protected }}
+          TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          # Never fatal: a preview that exists is worth a message, but a missing webhook or a
+          # sleeping n8n must not turn a good deploy red.
+          if [ -z "${HOOK:-}" ]; then
+            echo "No N8N_PREVIEW_WEBHOOK secret - skipping the Telegram message."
+            exit 0
+          fi
+          payload=$(jq -n \
+            --argjson pr "${PR_NUMBER}" \
+            --arg url "$PREVIEW_URL" \
+            --arg title "${TITLE:-}" \
+            --arg protection "${PROTECTED:-unknown}" \
+            '{pr: $pr, url: $url, title: $title, protection: $protection}')
+          if curl -sS --max-time 20 -X POST "$HOOK" \
+               -H 'Content-Type: application/json' -d "$payload"; then
+            echo "Announced the PR #${PR_NUMBER} preview on Telegram."
+          else
+            echo "::warning::Could not reach the n8n webhook - the preview is still up."
           fi
 
       - name: Summarise
