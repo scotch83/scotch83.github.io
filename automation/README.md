@@ -169,6 +169,26 @@ It reports the markdown line of every problem, so a failure points at the sample
 the post. `--changed --base origin/main` checks only the posts a branch touched, which is what
 `.github/workflows/verify-post.yml` runs.
 
+Three allowances keep it from crying wolf, and it is worth knowing them before "fixing" a red
+check:
+
+- **Test globals are ambient.** `describe`/`it`/`expect`/`beforeEach` and `jasmine.*` come from
+  `@types/jasmine` (or `@types/jest`), picked per post by what the samples mention. A post about
+  testing is not a post with undeclared identifiers.
+- **Blocks may borrow a file.** `import { ItemsEffects } from './items.effects'` where the post
+  never shows that file is a normal blog device. Everything the compiler infers about it is
+  `unknown`, so "implicitly has an `any` type" and "is of type `unknown`" complaints are dropped,
+  but only inside the block that borrows — a genuine implicit `any` elsewhere still fails.
+- **A block that starts with `// items.reducer.ts` is a whole file.** Imports are lifted out of
+  every block wherever they sit, and a post that declares `addItem` in one block and imports it
+  from `./items.reducer` in the next has the import dropped, not the declaration.
+
+What always fails, and should: an unresolvable *name* (TS2304), a named import the real package
+does not export (TS2305), anything that does not parse, and anything that does not assign. Those
+are the findings that save a reader. The gate installs the stack the blog actually writes about
+(`@angular/*`, `rxjs`, `@ngrx/*`, `typescript`) — not every package a post might mention — so a
+wrong NgRx API is caught while an exotic import is merely tolerated.
+
 ## Why the PNG exists at all
 
 `feed.xml` publishes `<linkedin-img>` for every post, and that feed drives a LinkedIn
