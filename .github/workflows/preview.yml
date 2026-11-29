@@ -19,12 +19,14 @@ name: Preview deploy
 #      Access on the free Zero Trust plan (up to 50 users) can require a login before anyone
 #      sees a preview deployment.
 #
-#   3. Telegram (only after a deploy). The last step posts the address to an n8n webhook, which
-#      sends the message. It runs here rather than in the publisher because the publisher fires
-#      "post ready" before anything is built: with previews opt-in, most of those runs never
-#      produce a deployment, so any URL in that message would be a guess. `N8N_PREVIEW_WEBHOOK`
-#      holds the full address of `artisan-publisher · preview-ready`; without it the step is a
-#      no-op, and a webhook that cannot be reached is a warning, never a failed deploy.
+#   3. Telegram (only after a deploy, and only once per pull request). The last step posts the
+#      address to an n8n webhook, which sends the message. It runs here rather than in the
+#      publisher because the publisher fires "post ready" before anything is built: with previews
+#      opt-in, most of those runs never produce a deployment, so any URL in that message would be
+#      a guess. Later pushes rebuild the same address and stay silent - re-send on demand with
+#      `gh workflow run preview.yml -f pr=<number>`. `N8N_PREVIEW_WEBHOOK` holds the full address
+#      of `artisan-publisher · preview-ready`; without it the step is a no-op, and a webhook that
+#      cannot be reached is a warning, never a failed deploy.
 #
 # What is *not* private: this repository is public, so the pull request already shows the post
 # markdown and the cover. A preview URL keeps the rendered page away from strangers and search
@@ -167,6 +169,7 @@ jobs:
           esac
 
       - name: Comment on the pull request
+        id: comment
         if: github.event_name == 'pull_request'
         env:
           GH_TOKEN: ${{ github.token }}
@@ -217,21 +220,32 @@ jobs:
           existing=$(gh api "repos/${GITHUB_REPOSITORY}/issues/${PR_NUMBER}/comments?per_page=100&page=1" \
             --jq '[.[] | select(.body | startswith("<!-- artisan-preview -->")) | .id][0] // empty')
 
+          # No comment yet means this is the first preview for the pull request, which is the
+          # only time the address is news. The Telegram step below uses that.
           if [ -n "${existing}" ]; then
             gh api -X PATCH "repos/${GITHUB_REPOSITORY}/issues/comments/${existing}" \
               -F body=@/tmp/preview.md >/dev/null
             echo "Updated preview comment ${existing}"
+            echo "first=false" >> "$GITHUB_OUTPUT"
           else
             gh api -X POST "repos/${GITHUB_REPOSITORY}/issues/${PR_NUMBER}/comments" \
               -F body=@/tmp/preview.md >/dev/null
             echo "Posted preview comment"
+            echo "first=true" >> "$GITHUB_OUTPUT"
           fi
 
       - name: Announce the preview on Telegram
         # The publisher sends "post ready" before anything is built, so it cannot know whether a
         # preview exists - and with previews opt-in, usually it does not. This runs only after a
         # real deploy, which is the first moment the address is true rather than a guess.
-        if: success() && steps.deploy.outputs.deployed == 'true'
+        #
+        # Once per pull request. Every later push rebuilds the same address, so a second message
+        # tells you nothing the first did not - and a labelled branch being rebased or fixed is
+        # the normal case, not the exception. A manual run still speaks every time, because
+        # asking twice is a choice.
+        if: >-
+          success() && steps.deploy.outputs.deployed == 'true' &&
+          (github.event_name == 'workflow_dispatch' || steps.comment.outputs.first == 'true')
         env:
           HOOK: ${{ secrets.N8N_PREVIEW_WEBHOOK }}
           PREVIEW_URL: ${{ steps.address.outputs.url }}
